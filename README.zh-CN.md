@@ -1,3 +1,5 @@
+<div align="center">
+
 # Auto Profile（默认配置）
 
 新建会话自动注入默认或上次主动选择的配置文件，并在输入框工具栏显示当前生效配置。
@@ -6,9 +8,9 @@
 
 [![版本：v0.1.0](https://img.shields.io/badge/version-v0.1.0-2563eb?style=flat-square)](https://github.com/YatsukiRenka/auto-profile/tags)
 [![Paseo：>=0.20.3](https://img.shields.io/badge/Paseo-%3E%3D0.20.3-2563eb?style=flat-square)](https://paseo.sh/)
-[![运行时依赖：0](https://img.shields.io/badge/Runtime_Dependencies-0-64748b?style=flat-square)](#规格概览)
-[![构建步骤：无](https://img.shields.io/badge/Build_Step-none-64748b?style=flat-square)](#开发)
 [![许可证：MIT](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](LICENSE)
+
+</div>
 
 ## 截图
 

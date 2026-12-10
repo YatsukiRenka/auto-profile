@@ -1,3 +1,5 @@
+<div align="center">
+
 # Auto Profile
 
 Automatically apply a default or last-selected agent profile to new chats and show the active profile in the composer.
@@ -6,9 +8,9 @@ Automatically apply a default or last-selected agent profile to new chats and sh
 
 [![Version: v0.1.0](https://img.shields.io/badge/version-v0.1.0-2563eb?style=flat-square)](https://github.com/YatsukiRenka/auto-profile/tags)
 [![Paseo: >=0.20.3](https://img.shields.io/badge/Paseo-%3E%3D0.20.3-2563eb?style=flat-square)](https://paseo.sh/)
-[![Runtime dependencies: 0](https://img.shields.io/badge/Runtime_Dependencies-0-64748b?style=flat-square)](#overview)
-[![Build step: none](https://img.shields.io/badge/Build_Step-none-64748b?style=flat-square)](#development)
 [![License: MIT](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](LICENSE)
+
+</div>
 
 ## Screenshots
 
