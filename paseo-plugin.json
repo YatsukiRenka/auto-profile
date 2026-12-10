@@ -1,0 +1,14 @@
+{
+  "id": "auto-profile",
+  "name": "Auto Profile",
+  "description": "Automatically apply a default or last-selected agent profile to new chats and show the active profile in the composer.",
+  "requirements": {
+    "paseo": ">=0.20.3"
+  },
+  "translations": {
+    "zh-CN": {
+      "name": "默认配置",
+      "description": "新建会话自动注入默认或上次主动选择的配置文件，并在输入框工具栏显示当前生效配置。"
+    }
+  }
+}
