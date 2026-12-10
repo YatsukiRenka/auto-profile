@@ -1,42 +1,90 @@
 # Auto Profile
 
-`auto-profile` is a Paseo plugin that applies a default or last manually selected agent profile to new chats. Its composer toolbar selector shows the active profile and lets you choose a profile or No profile before sending. Existing chats show the saved profile in a read-only control. On compact layouts, a pill above the composer shows the active profile and opens a read-only summary. The UI follows Paseo's language setting, with English as the default and Simplified Chinese available.
+Automatically apply a default or last-selected agent profile to new chats and show the active profile in the composer.
+
+**English** | [简体中文](README.zh-CN.md)
+
+[![Version: v0.1.0](https://img.shields.io/badge/version-v0.1.0-2563eb?style=flat-square)](https://github.com/YatsukiRenka/auto-profile/tags)
+[![Paseo: >=0.20.3](https://img.shields.io/badge/Paseo-%3E%3D0.20.3-2563eb?style=flat-square)](https://paseo.sh/)
+[![Runtime dependencies: 0](https://img.shields.io/badge/Runtime_Dependencies-0-64748b?style=flat-square)](#overview)
+[![Build step: none](https://img.shields.io/badge/Build_Step-none-64748b?style=flat-square)](#development)
+[![License: MIT](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](LICENSE)
 
 ## Screenshots
 
+**Composer toolbar selector**
+
 ![Composer toolbar selector](assets/composer-en.png)
+
+**Plugin settings**
 
 ![Plugin settings](assets/settings-en.png)
 
+## Features
+
+- Apply a default profile or the last manually selected profile to new chats, including its system prompt at creation.
+- See the active profile in the composer toolbar and switch to any host profile or **No profile** before sending.
+- On mobile and compact layouts, view a read-only active profile pill above running chats; press it for the source and configuration summary.
+- Keep subagents created through `create_agent`, CLI runs and scheduled agents isolated from UI profile defaults.
+- Follow Paseo's language setting with English and Simplified Chinese UI.
+- Use host-provided libraries, with zero runtime dependencies and no external build step.
+
+## Overview
+
+| Specification | Value |
+| --- | --- |
+| Version | `0.1.0` |
+| Paseo requirement | `>=0.20.3` |
+| Supported clients | Desktop, Web, iOS, Android |
+| Runtime dependencies | None (host-provided libraries only) |
+| Build step | None (compiled directly by Paseo) |
+| License | [MIT](LICENSE) |
+
 ## Installation
 
-Requires Paseo 0.20.3 or later and plugins enabled on the host. Install from Git:
+Requires Paseo `>=0.20.3`, plugins enabled on the host under **Settings → Plugins**, and at least one **Agent Profile** configured on that host.
+
+Install from Git:
 
 ```bash
 paseo plugin add git:YatsukiRenka/auto-profile
 ```
 
-Configure agent profiles on the same host, then open Settings > Plugins > Auto Profile.
+Update an installed copy:
 
-## Settings
+```bash
+paseo plugin update auto-profile
+```
 
-- **Apply a default profile to new chats** is enabled by default. Manual selections in the toolbar remain available when it is off.
-- **Default profile** selects a specific host profile or **Last manually selected profile**, the default. An absent or deleted profile leaves new chats without a default profile.
-- The remembered profile is updated by explicit selections through the plugin toolbar or Paseo's built-in picker.
+## Configuration
 
-Only interactive UI drafts receive default injection. Subagents created through `create_agent`, CLI runs and scheduled agents are unaffected.
+Open **Settings → Plugins → Auto Profile**. Profiles come from the selected host's existing Agent Profiles.
 
-On compact layouts, draft composer controls mount only after opening the model menu, which applies the default profile. Sending directly without opening the menu leaves the draft unmarked and skips default injection, preserving strict subagent isolation.
+| Setting | Default | Behavior |
+| --- | --- | --- |
+| Apply a default profile to new chats | On | Automatically selects a profile for new UI chats. Manual toolbar selection remains available when off. |
+| Default profile | Last manually selected profile | The first option is **Last manually selected profile**, followed by the host's profiles. Choose one to use for new chats. |
+| Last manually selected profile | None yet | Read-only display of the remembered explicit selection from the plugin toolbar or a built-in picker selection recognized at creation. |
 
-Host settings persist `enabled` and `defaultProfileId`. Runtime state stores only the last selected profile ID in `<PASEO_HOME>/plugin-data/auto-profile/state.json`, using `~/.paseo` when `PASEO_HOME` is unset. The plugin does not contact external services. Profile system prompts are sent to the selected agent provider during normal agent creation.
+With no remembered profile or a deleted target profile, no default is applied. Choosing **No profile** in the composer skips profile prompt injection for that draft.
+
+## How it works & privacy
+
+1. The composer control marks interactive UI drafts with `auto-profile.draft` and applies the selected profile's provider, model, mode, thinking option and provider options.
+2. The server's `agent.create.before` hook handles only marked drafts, applies the profile's `systemPrompt` and records the profile ID, name and selection source in metadata. An existing non-empty prompt is preserved; a uniquely matching profile is recorded without replacing it.
+3. Subagents created through `create_agent`, CLI runs and scheduled agents lack this UI draft marker, so the hook leaves them unchanged.
+
+Host plugin settings store `enabled` and `defaultProfileId` through Paseo. Runtime state stores only the last selected profile ID in `<PASEO_HOME>/plugin-data/auto-profile/state.json`. When `PASEO_HOME` is unset, the root is `~/.paseo`.
+
+The plugin reads host profile definitions and settings and makes no outbound network calls to external services. Profile system prompts reach the selected agent provider through Paseo's normal agent creation flow.
 
 ## Known limitations
 
-Paseo's plugin composer API does not expose the draft `systemPrompt` or built-in picker profile selection before sending. Changing to a different model, mode or thinking option in the built-in picker disables automatic injection and shows No profile. A profile chosen through that picker appears in the control after the first message is sent. The server matches the selection without overwriting its `systemPrompt`. The plugin's toolbar selector updates the display immediately before sending.
+- **Built-in picker visibility:** Paseo's composer API does not expose a draft's `systemPrompt` or built-in profile selection before sending. Choosing a different provider, model, mode or thinking option that no longer matches the profile shows **No profile** and disables automatic injection. A profile chosen through the built-in picker appears after the first message; the plugin toolbar reflects its own selections immediately.
+- **Mobile and compact drafts:** Composer controls mount only when the model menu is opened. Open it before the first message to initialize the configured default. Sending directly without opening the menu leaves the draft unmarked and skips default injection, preserving subagent isolation.
+- **Creation-time prompts:** Profile `systemPrompt` applies when an agent is created. Selecting another profile does not rewrite a running agent's prompt; running chats expose read-only profile information.
 
-Profile prompts apply at agent creation and do not change a running agent's prompt.
-
-## Local development
+## Development
 
 From the project directory:
 
@@ -44,11 +92,25 @@ From the project directory:
 npm install
 npm run typecheck
 npm test
+```
+
+Install the local folder once, then reload it after edits:
+
+```bash
+paseo plugin install <absolute-path>
 paseo plugin reload auto-profile
 ```
 
-For an initial local installation, use `paseo plugin install <absolute-project-path>`. Tests store temporary data in `.temp/`.
+Paseo compiles the plugin directly and provides its runtime libraries. Development dependencies support local checks and tests. Tests store temporary data in `.temp/`.
+
+```text
+client/   Composer controls, profile pill, settings and translations
+server/   Agent creation hook and local state storage
+shared/   Profile helpers, settings and RPC contracts
+test/     Regression and behavior tests
+assets/   Documentation screenshots
+```
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT © 2026 YatsukiRenka. See [LICENSE](LICENSE).
