@@ -2,6 +2,7 @@
   "id": "auto-profile",
   "name": "Auto Profile",
   "description": "Automatically apply a default or last-selected agent profile to new chats and show the active profile in the composer.",
+  "media": ["assets/composer-en.png", "assets/settings-en.png"],
   "requirements": {
     "paseo": ">=0.20.3"
   },

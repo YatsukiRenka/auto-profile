@@ -2,6 +2,12 @@
 
 `auto-profile` is a Paseo plugin that applies a default or last manually selected agent profile to new chats. Its composer toolbar selector shows the active profile and lets you choose a profile or No profile before sending. Existing chats show the saved profile in a read-only control. On compact layouts, a pill above the composer shows the active profile and opens a read-only summary. The UI follows Paseo's language setting, with English as the default and Simplified Chinese available.
 
+## Screenshots
+
+![Composer toolbar selector](assets/composer-en.png)
+
+![Plugin settings](assets/settings-en.png)
+
 ## Installation
 
 Requires Paseo 0.20.3 or later and plugins enabled on the host. Install from Git:
