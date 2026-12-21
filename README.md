@@ -12,6 +12,9 @@ Automatically apply a default or last-selected agent profile to new chats and sh
 
 </div>
 
+> [!NOTE]
+> Looking for an all-in-one suite? [Paseo Plus](https://github.com/YatsukiRenka/paseo-plus) includes all Auto Profile features alongside a multi-host session tree, team dashboard, session usage analytics, in-project Git worktree placement, and model fingerprint detection. It reads existing remembered selections from `plugin-data/auto-profile/state.json` automatically; disable or remove `auto-profile` before enabling `paseo-plus` to avoid duplicate composer controls and creation hooks.
+
 ## Screenshots
 
 **Composer toolbar selector**

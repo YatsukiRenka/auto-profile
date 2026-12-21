@@ -12,6 +12,9 @@
 
 </div>
 
+> [!NOTE]
+> 如果需要更完整的多功能套件，可以查看 [Paseo Plus](https://github.com/YatsukiRenka/paseo-plus)——它已内置 Auto Profile 的全部功能，并包含多主机会话树、团队看板、会话用量统计、项目内 Git Worktree 放置与模型指纹检测。Paseo Plus 会自动读取原有 `plugin-data/auto-profile/state.json` 的记忆状态；启用 `paseo-plus` 前请先禁用或卸载 `auto-profile`，避免输入框控件与创建钩子重复生效。
+
 ## 截图
 
 **输入框工具栏配置选择器（英文界面）**
