@@ -8,7 +8,7 @@
 
 [![版本：v0.1.0](https://img.shields.io/badge/version-v0.1.0-2563eb?style=flat-square)](https://github.com/YatsukiRenka/auto-profile/tags)
 [![Paseo：>=0.20.3](https://img.shields.io/badge/Paseo-%3E%3D0.20.3-2563eb?style=flat-square)](https://paseo.sh/)
-[![许可证：MIT](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](LICENSE)
+[![许可证：MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-64748b?style=flat-square)](LICENSE)
 
 </div>
 
@@ -43,7 +43,7 @@
 | 支持的客户端 | 桌面端、Web、iOS、Android |
 | 运行时依赖 | 无（仅使用宿主提供的库） |
 | 构建步骤 | 无（由 Paseo 直接编译） |
-| 许可证 | [MIT](LICENSE) |
+| 许可证 | [MITNC-1.0](LICENSE) |
 
 ## 安装
 
@@ -118,4 +118,4 @@ assets/   文档截图
 
 ## 许可证
 
-MIT © 2026 YatsukiRenka。详见 [LICENSE](LICENSE)。
+MIT + NO CLAUDE (MITNC-1.0) © 2026 YatsukiRenka。详见 [LICENSE](LICENSE)。

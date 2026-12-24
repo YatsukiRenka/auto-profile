@@ -2,7 +2,7 @@
   "name": "auto-profile",
   "version": "0.1.0",
   "description": "Automatically apply a default or last-selected agent profile to new chats and show the active profile in the composer.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "YatsukiRenka",
   "repository": "https://github.com/YatsukiRenka/auto-profile",
   "files": [

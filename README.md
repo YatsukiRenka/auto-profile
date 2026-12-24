@@ -8,7 +8,7 @@ Automatically apply a default or last-selected agent profile to new chats and sh
 
 [![Version: v0.1.0](https://img.shields.io/badge/version-v0.1.0-2563eb?style=flat-square)](https://github.com/YatsukiRenka/auto-profile/tags)
 [![Paseo: >=0.20.3](https://img.shields.io/badge/Paseo-%3E%3D0.20.3-2563eb?style=flat-square)](https://paseo.sh/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-64748b?style=flat-square)](LICENSE)
 
 </div>
 
@@ -43,7 +43,7 @@ Automatically apply a default or last-selected agent profile to new chats and sh
 | Supported clients | Desktop, Web, iOS, Android |
 | Runtime dependencies | None (host-provided libraries only) |
 | Build step | None (compiled directly by Paseo) |
-| License | [MIT](LICENSE) |
+| License | [MITNC-1.0](LICENSE) |
 
 ## Installation
 
@@ -118,4 +118,4 @@ assets/   Documentation screenshots
 
 ## License
 
-MIT © 2026 YatsukiRenka. See [LICENSE](LICENSE).
+MIT + NO CLAUDE (MITNC-1.0) © 2026 YatsukiRenka. See [LICENSE](LICENSE).
