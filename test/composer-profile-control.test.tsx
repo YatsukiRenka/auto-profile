@@ -25,6 +25,7 @@ const lead: AgentProfile = {
   thinkingOptionId: "high", options: { fast: true },
 };
 const reviewer: AgentProfile = { ...lead, id: "reviewer", name: "Reviewer", model: "review-model" };
+const locked = new Error("The composer is locked while the agent is being created.");
 type Agent = PluginComposer["agent"];
 const matchingAgent: Agent = {
   provider: lead.provider, model: lead.model!, mode: lead.modeId!, thinking: lead.thinkingOptionId!,
@@ -96,6 +97,9 @@ function select(index = 0): ComponentProps<typeof Select> {
 async function choose(value: string) {
   await act(async () => { await select().onValueChange({ value }); });
 }
+async function advance(ms: number) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
 beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
 afterAll(() => { vi.unstubAllGlobals(); });
 beforeEach(() => {
@@ -109,6 +113,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   if (renderer) await act(async () => { renderer!.unmount(); });
+  vi.useRealTimers();
   renderer = undefined;
   locale.runtime.dispose();
   for (const [message] of consoleError.mock.calls) {
@@ -118,6 +123,347 @@ afterEach(async () => {
 });
 
 describe("ComposerProfileControl", () => {
+  it("applies the configured fixed default without waiting for last-selection state", async () => {
+    hooks.settings.mockReturnValue({ status: "ready", values: { enabled: true, defaultProfileId: reviewer.id } });
+    hooks.state.mockReturnValue({ data: undefined, error: new Error("last selection unavailable") });
+    const host = createHost({}, "new-workspace");
+    await mount(2);
+    expect(select().value).toBe(reviewer.id);
+    expect(host.agent).toMatchObject({
+      provider: reviewer.provider, model: reviewer.model, mode: reviewer.modeId,
+      thinking: reviewer.thinkingOptionId, options: reviewer.options,
+      metadata: {
+        [METADATA_DRAFT_KEY]: true, [METADATA_PROFILE_ID_KEY]: reviewer.id,
+        [METADATA_PROFILE_NAME_KEY]: reviewer.name, [METADATA_SOURCE_KEY]: "default",
+      },
+    });
+    expect(hooks.remember).not.toHaveBeenCalled();
+  });
+
+  it("still waits for the last selection when it is the configured default", async () => {
+    hooks.settings.mockReturnValue({ status: "ready", values: { enabled: true, defaultProfileId: "__last__" } });
+    hooks.state.mockReturnValue({ data: undefined, error: null });
+    const host = createHost({}, "new-workspace");
+    await mount();
+    expect(host.agent.metadata).toEqual({ [METADATA_DRAFT_KEY]: true });
+    hooks.state.mockReturnValue({ data: { lastSelectedProfileId: reviewer.id }, error: null });
+    await rerender();
+    expect(select().value).toBe(reviewer.id);
+    expect(host.agent.model).toBe(reviewer.model);
+  });
+
+  it.each([null, "", "  "])("only stamps a new workspace until the host resolves provider %j", async (provider) => {
+    vi.useFakeTimers();
+    const host = createHost({ provider, model: null }, "new-workspace");
+    const setProvider = host.setProvider.getMockImplementation()!;
+    host.setProvider.mockImplementation(async (value) => {
+      if (!host.agent.provider?.trim()) throw new Error("Unknown or unavailable provider: " + value);
+      await setProvider(value);
+    });
+    await mount(2);
+    await rerender(2);
+    expect(host.agent.metadata).toEqual({ [METADATA_DRAFT_KEY]: true });
+    expect(host.setMetadata).toHaveBeenCalledTimes(1);
+    expect(host.setProvider).not.toHaveBeenCalled();
+    expect(hooks.toast.error).not.toHaveBeenCalled();
+    await act(async () => { host.change({ provider: "claude", model: "old-model" }); });
+    expect(host.agent).toMatchObject(matchingAgent);
+    expect(select().value).toBe(lead.id);
+  });
+
+  it("waits for the host provider on re-entry with a saved default, without reselecting it", async () => {
+    vi.useFakeTimers();
+    const host = createHost({ ...matchingAgent, provider: null, model: null, thinking: null }, "new-workspace");
+    host.setProvider.mockRejectedValue(new Error("Unknown or unavailable provider: codex"));
+    await mount();
+    await act(async () => { host.change({ provider: "" }); });
+    expect(host.setProvider).not.toHaveBeenCalled();
+    expect(select().value).toBe(lead.id);
+    await act(async () => { host.change(matchingAgent); });
+    expect(host.setMetadata).not.toHaveBeenCalled();
+    expect(hooks.toast.error).not.toHaveBeenCalled();
+    expect(select().value).toBe(lead.id);
+  });
+
+  it("tries the fixed profile if the host has no preferred provider", async () => {
+    vi.useFakeTimers();
+    const host = createHost({ provider: null, model: null }, "new-workspace");
+    await mount(2);
+    expect(host.agent.metadata).toEqual({ [METADATA_DRAFT_KEY]: true });
+    await advance(100);
+    expect(host.agent).toMatchObject(matchingAgent);
+    expect(host.setProvider).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a manual choice supersede the initial wait for an empty provider", async () => {
+    vi.useFakeTimers();
+    const host = createHost({ provider: null }, "new-workspace");
+    await mount();
+    await choose(reviewer.id);
+    await advance(2000);
+    expect(host.agent.model).toBe(reviewer.model);
+    expect(host.agent.metadata[METADATA_SOURCE_KEY]).toBe("manual");
+    expect(host.setProvider).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a temporarily unavailable target provider without marking the draft as opted out", async () => {
+    vi.useFakeTimers();
+    const host = createHost({}, "new-workspace");
+    host.setProvider.mockRejectedValueOnce(new Error("Unknown or unavailable provider: codex"));
+    await mount(2);
+    expect(host.agent.metadata).toEqual({ [METADATA_DRAFT_KEY]: true });
+    expect(select().disabled).toBe(false);
+    await advance(1000);
+    expect(host.agent).toMatchObject(matchingAgent);
+    expect(host.setProvider).toHaveBeenCalledTimes(2);
+    expect(hooks.toast.error).not.toHaveBeenCalled();
+  });
+
+  it("reports a genuinely unavailable provider after bounded retries", async () => {
+    vi.useFakeTimers();
+    const host = createHost({}, "new-workspace");
+    const failure = new Error("Unknown or unavailable provider: codex");
+    host.setProvider.mockRejectedValue(failure);
+    await mount();
+    expect(hooks.toast.error).not.toHaveBeenCalled();
+    await advance(250);
+    await advance(1000);
+    await advance(60000);
+    expect(host.setProvider).toHaveBeenCalledTimes(3);
+    expect(hooks.toast.error).toHaveBeenCalledTimes(1);
+    expect(hooks.toast.error).toHaveBeenCalledWith(failure.message);
+    expect(select().title).toBe("Profile: " + failure.message);
+  });
+
+  it("does not retry a provider error for a different target", async () => {
+    const host = createHost({}, "new-workspace");
+    const failure = new Error("Unknown or unavailable provider: another");
+    host.setProvider.mockRejectedValue(failure);
+    await mount();
+    expect(hooks.toast.error).toHaveBeenCalledWith(failure.message);
+    expect(host.setProvider).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a shared new-workspace draft selected across cold and stale form renders on re-entry", async () => {
+    vi.useFakeTimers();
+    const host = createHost({}, "new-workspace");
+    await mount();
+    expect(select().value).toBe(lead.id);
+    await rerender(0);
+    const saved = host.agent.metadata;
+    host.change({ provider: null, model: null, mode: null, thinking: null, options: {} });
+    host.holdRenders();
+    await rerender(2);
+    expect(select().value).toBe(lead.id);
+    for (const patch of [{ model: "old", thinking: "low" }, { thinking: null }, {}]) {
+      await act(async () => { host.show({ ...matchingAgent, ...patch, metadata: { ...saved } }); });
+      expect(select().value).toBe(lead.id);
+    }
+    expect(host.setMetadata).not.toHaveBeenCalledWith(expect.objectContaining({ [METADATA_PROFILE_ID_KEY]: NONE_PROFILE_ID }));
+    expect(hooks.toast.error).not.toHaveBeenCalled();
+  });
+
+  it("restores a saved default's actual settings once, then respects manual changes", async () => {
+    const host = createHost({ ...matchingAgent, model: "old", mode: null, options: {} }, "new-workspace");
+    // The host recomputes thinking on model changes even when the old model matched the requested effort.
+    host.setModel.mockImplementation(async (model) => { host.change({ model, thinking: "low" }); });
+    await mount(2);
+    await rerender(2);
+    expect(host.agent).toMatchObject(matchingAgent);
+    expect(host.setModel).toHaveBeenCalledTimes(1);
+    expect(host.setThinking).toHaveBeenCalledTimes(1);
+    expect(hooks.remember).not.toHaveBeenCalled();
+    await act(async () => { host.change({ model: "chosen-model" }); });
+    expect(select().value).toBe(NONE_PROFILE_ID);
+    await rerender(0);
+    await rerender();
+    expect(host.agent.model).toBe("chosen-model");
+    expect(select().value).toBe(NONE_PROFILE_ID);
+    expect(host.setModel).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([reviewer.id, NONE_PROFILE_ID])("preserves an explicit %s on re-entry", async (value) => {
+    const host = createHost({}, "new-workspace");
+    await mount();
+    await choose(value);
+    await rerender(0);
+    const saved = host.agent;
+    host.change({ ...saved, metadata: { ...saved.metadata } });
+    await rerender();
+    expect(host.agent).toEqual(saved);
+    expect(select().value).toBe(value);
+    expect(host.setProvider).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { enabled: false, defaultProfileId: lead.id },
+    { enabled: true, defaultProfileId: reviewer.id },
+  ])("invalidates a mismatched former default only after settings resolve: %s", async (values) => {
+    hooks.settings.mockReturnValue({ status: "loading" });
+    const host = createHost({ ...matchingAgent, model: "chosen-model", metadata: { ...matchingAgent.metadata } }, "new-workspace");
+    await mount(2);
+    expect(select().value).toBe(lead.id);
+    expect(host.setMetadata).not.toHaveBeenCalled();
+    hooks.settings.mockReturnValue({ status: "ready", values });
+    await rerender(2);
+    expect(select().value).toBe(NONE_PROFILE_ID);
+    expect(host.agent.metadata[METADATA_SOURCE_KEY]).toBe("none");
+    expect(host.setMetadata).toHaveBeenCalledTimes(1);
+    expect(host.setModel).not.toHaveBeenCalled();
+  });
+
+  it.each(["draft", "new-workspace"] as const)("keeps a model edited while the control was unmounted on the same %s form", async (context) => {
+    const host = createHost({ ...matchingAgent, metadata: { ...matchingAgent.metadata } }, context);
+    await mount();
+    await rerender(0);
+    host.change({ model: "chosen-model" });
+    await rerender();
+    expect(select().value).toBe(NONE_PROFILE_ID);
+    expect(host.agent.model).toBe("chosen-model");
+    expect(host.setModel).not.toHaveBeenCalled();
+  });
+
+  it("restores a default when re-entry gives the control a cloned snapshot and an old model", async () => {
+    const host = createHost({ ...matchingAgent, metadata: { ...matchingAgent.metadata } }, "new-workspace");
+    await mount();
+    await rerender(0);
+    host.change({ model: "old-model", metadata: { ...host.agent.metadata }, options: { ...host.agent.options } });
+    await rerender(2);
+    expect(host.agent).toMatchObject(matchingAgent);
+    expect(host.setModel).toHaveBeenCalledTimes(1);
+    expect(host.setMetadata).not.toHaveBeenCalled();
+  });
+
+  it("restores a saved manual profile over the host's default without remembering it again", async () => {
+    const host = createHost({}, "new-workspace");
+    await mount();
+    await choose(reviewer.id);
+    const saved = host.agent.metadata;
+    await rerender(0);
+    host.change({ ...matchingAgent, metadata: saved });
+    await rerender(2);
+    expect(select().value).toBe(reviewer.id);
+    expect(host.agent.model).toBe(reviewer.model);
+    expect(host.agent.metadata[METADATA_SOURCE_KEY]).toBe("manual");
+    expect(hooks.remember).toHaveBeenCalledTimes(1);
+    await act(async () => { host.change({ thinking: "low" }); });
+    expect(select().value).toBe(NONE_PROFILE_ID);
+    expect(host.agent.thinking).toBe("low");
+  });
+
+  it("retries an unlocked snapshot published before the previous stamp rejects", async () => {
+    vi.useFakeTimers();
+    const host = createHost({}, "new-workspace");
+    const stamp = deferred();
+    host.setMetadata.mockImplementationOnce(() => stamp.promise);
+    await mount(2);
+    await act(async () => { host.change({ metadata: {} }); });
+    await act(async () => { stamp.reject(locked); });
+    await advance(99);
+    expect(host.setMetadata).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(host.agent).toMatchObject(matchingAgent);
+    expect(host.setMetadata).toHaveBeenCalledTimes(3);
+    expect(select(1).disabled).toBe(false);
+    expect(hooks.toast.error).not.toHaveBeenCalled();
+  });
+
+  it("does not retry when a later setter rejects on the current snapshot", async () => {
+    vi.useFakeTimers();
+    const host = createHost({}, "new-workspace");
+    const switched = deferred();
+    host.setProvider.mockImplementationOnce(async (provider) => {
+      host.change({ provider });
+      await switched.promise;
+    });
+    host.setModel.mockRejectedValueOnce(locked);
+    await mount(2);
+    await act(async () => { switched.resolve(); });
+    await advance(1000);
+    expect(host.setModel).toHaveBeenCalledTimes(1);
+    expect(host.agent.metadata).toEqual({ [METADATA_DRAFT_KEY]: true });
+    expect(hooks.toast.error).not.toHaveBeenCalled();
+  });
+
+  it("coalesces locked snapshots, retries on an unlock snapshot, and never polls", async () => {
+    vi.useFakeTimers();
+    const host = createHost({}, "new-workspace");
+    host.setMetadata.mockRejectedValueOnce(locked).mockRejectedValueOnce(locked);
+    await mount(2);
+    await advance(1000);
+    expect(host.setMetadata).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 3; i++) {
+      await act(async () => { host.change({ metadata: {} }); });
+      await advance(30);
+    }
+    expect(host.setMetadata).toHaveBeenCalledTimes(1);
+    await advance(100);
+    expect(host.setMetadata).toHaveBeenCalledTimes(2);
+    await advance(60000);
+    expect(host.setMetadata).toHaveBeenCalledTimes(2);
+    await act(async () => { host.change({ metadata: {} }); });
+    await advance(100);
+    expect(host.setMetadata).toHaveBeenCalledTimes(4);
+    expect(host.agent).toMatchObject(matchingAgent);
+    expect(hooks.toast.error).not.toHaveBeenCalled();
+  });
+
+  it("cancels a pending unlock retry on unmount", async () => {
+    vi.useFakeTimers();
+    const host = createHost({}, "new-workspace");
+    host.setMetadata.mockRejectedValueOnce(locked);
+    await mount();
+    await act(async () => { host.change({ metadata: {} }); });
+    await rerender(0);
+    await advance(1000);
+    expect(host.setMetadata).toHaveBeenCalledTimes(1);
+    expect(hooks.toast.error).not.toHaveBeenCalled();
+  });
+
+  it("does not repeatedly stamp a locked sent draft or carry the lock across re-entry", async () => {
+    vi.useFakeTimers();
+    const host = createHost({}, "new-workspace");
+    await mount(2);
+    const write = host.setMetadata.getMockImplementation()!;
+    host.setMetadata.mockClear().mockRejectedValue(locked);
+    await act(async () => { host.change({ metadata: {} }); });
+    await rerender(2);
+    await act(async () => { host.change({ metadata: {} }); });
+    await rerender(2);
+    expect(host.setMetadata.mock.calls.length).toBeLessThanOrEqual(1);
+    expect(hooks.toast.error).not.toHaveBeenCalled();
+    expect(select().title).toBe("Profile");
+    await rerender(0);
+    host.setMetadata.mockImplementation(write);
+    await rerender(2);
+    expect(host.agent.metadata).toMatchObject({ [METADATA_DRAFT_KEY]: true, [METADATA_PROFILE_ID_KEY]: lead.id });
+    expect(select().value).toBe(lead.id);
+  });
+
+  it("stops a locked apply without clearing the profile and initializes the next draft in place", async () => {
+    vi.useFakeTimers();
+    const host = createHost({}, "new-workspace");
+    host.setModel.mockRejectedValueOnce(locked);
+    await mount(2);
+    await rerender(2);
+    expect(host.setModel).toHaveBeenCalledTimes(1);
+    expect(host.agent.metadata).toEqual({ [METADATA_DRAFT_KEY]: true });
+    expect(host.setMode).not.toHaveBeenCalled();
+    expect(hooks.toast.error).not.toHaveBeenCalled();
+    await act(async () => { host.change({ metadata: {}, model: null }); });
+    expect(host.agent).toMatchObject(matchingAgent);
+    expect(select().disabled).toBe(false);
+  });
+
+  it("does not treat similar errors as a creation lock", async () => {
+    const host = createHost({}, "new-workspace");
+    const other = new Error(locked.message + " Another failure");
+    host.setModel.mockRejectedValueOnce(other);
+    await mount();
+    expect(hooks.toast.error).toHaveBeenCalledWith(other.message);
+    expect(host.agent.metadata[METADATA_PROFILE_ID_KEY]).toBe(NONE_PROFILE_ID);
+  });
+
   it("initializes the default when dependencies become ready during draft stamping", async () => {
     const host = createHost();
     const stamp = deferred();
